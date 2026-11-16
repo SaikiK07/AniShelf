@@ -143,6 +143,29 @@ router.delete("/:id", async (req, res) => {
 // POST /api/anime/:animeId/episodes
 router.post("/:animeId/episodes", async (req, res) => {
   try {
+    const { episodeNumber, title, durationMinutes } = req.body;
+
+    if (!Number.isInteger(episodeNumber) || episodeNumber < 1) {
+      return res.status(400).json({
+        message: "Episode number must be a whole number greater than 0",
+      });
+    }
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({
+        message: "Episode title is required",
+      });
+    }
+
+    if (
+      durationMinutes !== undefined &&
+      (!Number.isInteger(durationMinutes) || durationMinutes < 1)
+    ) {
+      return res.status(400).json({
+        message: "Duration must be a whole number greater than 0",
+      });
+    }
+
     const anime = await Anime.findById(req.params.animeId);
 
     if (!anime) {
@@ -151,6 +174,7 @@ router.post("/:animeId/episodes", async (req, res) => {
 
     const episode = await Episode.create({
       ...req.body,
+      title: title.trim(),
       anime: anime._id,
     });
 
@@ -175,6 +199,58 @@ router.get("/:animeId/episodes", async (req, res) => {
     res.json(episodes);
   } catch (error) {
     res.status(400).json({ message: "Invalid anime ID" });
+  }
+});
+
+// GET /api/episodes/:episodeId
+router.get("/episodes/:episodeId", async (req, res) => {
+  try {
+    const episode = await Episode.findById(req.params.episodeId);
+
+    if (!episode) {
+      return res.status(404).json({ message: "Episode not found" });
+    }
+
+    res.json(episode);
+  } catch (error) {
+    res.status(400).json({ message: "Invalid episode ID" });
+  }
+});
+
+// PUT /api/anime/episodes/:episodeId
+router.put("/episodes/:episodeId", async (req, res) => {
+  try {
+    const episode = await Episode.findByIdAndUpdate(
+      req.params.episodeId,
+      req.body,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!episode) {
+      return res.status(404).json({ message: "Episode not found" });
+    }
+
+    res.json(episode);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// DELETE /api/anime/episodes/:episodeId
+router.delete("/episodes/:episodeId", async (req, res) => {
+  try {
+    const episode = await Episode.findByIdAndDelete(req.params.episodeId);
+
+    if (!episode) {
+      return res.status(404).json({ message: "Episode not found" });
+    }
+
+    res.json({ message: "Episode deleted successfully" });
+  } catch (error) {
+    res.status(400).json({ message: "Invalid episode ID" });
   }
 });
 
