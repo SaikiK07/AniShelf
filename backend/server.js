@@ -4,7 +4,6 @@ const cors = require("cors");
 const connectDB = require("./config/db");
 const animeRoutes = require("./Routes/animeRoutes");
 
-
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -14,7 +13,6 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/anime", animeRoutes);
-
 
 
 
