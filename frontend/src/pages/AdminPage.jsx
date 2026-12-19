@@ -1,63 +1,36 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  BarChart3,
-  Eye,
-  Film,
-  MessageSquare,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Shield,
-  ShieldOff,
-  Trash2,
-  Users,
-} from "lucide-react";
 import api, { getErrorMessage } from "../api/client";
 import AnimeFormModal from "../components/AnimeFormModal";
 import EpisodeFormModal from "../components/EpisodeFormModal";
 import Poster from "../components/Poster";
-import { EmptyState, SkeletonRows, Spinner } from "../components/States";
+import { EmptyState, ErrorState, Loading } from "../components/States";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import useDocumentTitle from "../hooks/useDocumentTitle";
 import useFetch from "../hooks/useFetch";
-import {
-  formatDate,
-  formatViews,
-  initials,
-  timeAgo,
-} from "../utils/format";
+import { formatDate, statusLabel, timeAgo } from "../utils/format";
 
 const TABS = [
-  { key: "anime", label: "Anime", icon: Film },
-  { key: "episodes", label: "Episodes", icon: BarChart3 },
-  { key: "users", label: "Users", icon: Users },
-  { key: "comments", label: "Comments", icon: MessageSquare },
+  { key: "anime", label: "Anime" },
+  { key: "episodes", label: "Episodes" },
+  { key: "users", label: "Users" },
+  { key: "comments", label: "Comments" },
 ];
 
-function UserCell({ user, avatarUrl }) {
-  return (
-    <div className="admin-user-cell">
-      {avatarUrl ? (
-        <img src={avatarUrl} alt="" className="avatar avatar--xs" />
-      ) : (
-        <span className="avatar avatar--xs avatar--fallback">
-          {initials(user)}
-        </span>
-      )}
-      <span>{user}</span>
-    </div>
-  );
+function videoType(url) {
+  if (!url) return "None";
+  if (/youtu\.?be|youtube\.com/i.test(url)) return "YouTube";
+  return "Video link";
 }
 
 export default function AdminPage() {
-  useDocumentTitle("Admin dashboard");
+  useDocumentTitle("Admin");
   const { user: currentUser } = useAuth();
   const { addToast } = useToast();
 
   const stats = useFetch("/admin/stats");
-  const animeList = useFetch("/anime?limit=100&sort=latest");
+  const animeList = useFetch("/anime");
   const users = useFetch("/admin/users");
   const comments = useFetch("/admin/comments");
 
@@ -78,6 +51,12 @@ export default function AdminPage() {
   );
   const episodeItems = episodes.data?.results || [];
 
+  useEffect(() => {
+    if (!selectedAnimeId && animeItems.length > 0) {
+      setSelectedAnimeId(animeItems[0]._id);
+    }
+  }, [animeItems, selectedAnimeId]);
+
   const nextEpisodeNumber = useMemo(
     () =>
       episodeItems.reduce(
@@ -87,45 +66,6 @@ export default function AdminPage() {
     [episodeItems]
   );
 
-  useEffect(() => {
-    if (!selectedAnimeId && animeItems.length > 0) {
-      setSelectedAnimeId(animeItems[0]._id);
-    }
-  }, [animeItems, selectedAnimeId]);
-
-  const statCards = [
-    {
-      label: "Anime titles",
-      value: stats.data?.anime ?? "—",
-      icon: Film,
-      tone: "violet",
-    },
-    {
-      label: "Episodes",
-      value: stats.data?.episodes ?? "—",
-      icon: BarChart3,
-      tone: "cyan",
-    },
-    {
-      label: "Users",
-      value: stats.data?.users ?? "—",
-      icon: Users,
-      tone: "green",
-    },
-    {
-      label: "Comments",
-      value: stats.data?.comments ?? "—",
-      icon: MessageSquare,
-      tone: "pink",
-    },
-    {
-      label: "Total views",
-      value: formatViews(stats.data?.views || 0),
-      icon: Eye,
-      tone: "amber",
-    },
-  ];
-
   function refreshCatalog() {
     animeList.refetch();
     stats.refetch();
@@ -134,7 +74,6 @@ export default function AdminPage() {
   function refreshEpisodes() {
     episodes.refetch();
     animeList.refetch();
-    stats.refetch();
   }
 
   async function deleteAnime(anime) {
@@ -167,6 +106,7 @@ export default function AdminPage() {
       await api.delete(`/episodes/${episode._id}`);
       addToast("Episode deleted", "info");
       refreshEpisodes();
+      stats.refetch();
     } catch (error) {
       addToast(getErrorMessage(error), "error");
     } finally {
@@ -181,7 +121,6 @@ export default function AdminPage() {
       await api.patch(`/admin/users/${target._id}/role`, { role: nextRole });
       addToast(`${target.username} is now ${nextRole}`, "success");
       users.refetch();
-      stats.refetch();
     } catch (error) {
       addToast(getErrorMessage(error), "error");
     } finally {
@@ -221,133 +160,74 @@ export default function AdminPage() {
     }
   }
 
+  const statCards = [
+    { label: "Anime titles", value: stats.data?.anime },
+    { label: "Episodes", value: stats.data?.episodes },
+    { label: "Users", value: stats.data?.users },
+    { label: "Comments", value: stats.data?.comments },
+  ];
+
   return (
     <div className="admin-page">
-      <section className="page-head page-head--compact">
-        <div className="container admin-head">
-          <div>
-            <span className="eyebrow">
-              <Shield size={14} /> Admin
-            </span>
-            <h1>Dashboard</h1>
-            <p>Manage the catalog, episodes, users and community activity.</p>
-          </div>
-          <button
-            type="button"
-            className="btn btn--outline btn--sm"
-            onClick={() => {
-              stats.refetch();
-              animeList.refetch();
-              users.refetch();
-              comments.refetch();
-            }}
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
+      <section className="page-head">
+        <div className="container">
+          <h1>Admin</h1>
+          <p>Manage anime, episodes, users and comments.</p>
         </div>
       </section>
 
-      <div className="container admin-content">
-        <div className="admin-stats">
-          {statCards.map(({ label, value, icon: Icon, tone }) => (
-            <div key={label} className={`admin-stat admin-stat--${tone}`}>
-              <span className="admin-stat__icon">
-                <Icon size={19} />
-              </span>
-              <strong>{value}</strong>
-              <span>{label}</span>
+      <div className="container section">
+        <div className="stats-row">
+          {statCards.map((card) => (
+            <div key={card.label} className="stat-card">
+              <strong>{card.value ?? "-"}</strong>
+              <span>{card.label}</span>
             </div>
           ))}
         </div>
 
-        <div className="admin-glance">
-          <div className="admin-glance__card">
-            <div className="admin-glance__head">
-              <h2>Top performing</h2>
-              <Link to="/browse?sort=popular">View catalog</Link>
-            </div>
-            {(stats.data?.topAnime || []).map((anime, index) => (
-              <Link
-                key={anime._id}
-                to={`/anime/${anime.slug}`}
-                className="admin-top-item"
-              >
-                <span className="admin-top-item__rank">{index + 1}</span>
-                <Poster
-                  src={anime.posterUrl}
-                  title={anime.title}
-                  className="admin-top-item__poster"
-                />
-                <span className="admin-top-item__text">
-                  <strong>{anime.title}</strong>
-                  <small>
-                    {formatViews(anime.views)} views • {anime.rating?.toFixed(1)}
-                  </small>
-                </span>
-              </Link>
-            ))}
-          </div>
-
-          <div className="admin-glance__card">
-            <div className="admin-glance__head">
-              <h2>Recent comments</h2>
-              <span>{stats.data?.comments || 0} total</span>
-            </div>
-            {(stats.data?.recentComments || []).map((comment) => (
-              <div key={comment._id} className="admin-recent-comment">
-                <UserCell
-                  user={comment.user?.username || "Deleted user"}
-                  avatarUrl={comment.user?.avatarUrl}
-                />
-                <p>{comment.content}</p>
-                <small>
-                  {comment.anime?.title} • {timeAgo(comment.createdAt)}
-                </small>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-          {TABS.map(({ key, label, icon: Icon }) => (
+        <div className="tabs" role="tablist" aria-label="Admin sections">
+          {TABS.map((item) => (
             <button
-              key={key}
+              key={item.key}
               type="button"
               role="tab"
-              aria-selected={tab === key}
-              className={`admin-tab ${tab === key ? "is-active" : ""}`}
-              onClick={() => setTab(key)}
+              aria-selected={tab === item.key}
+              className={`tab ${tab === item.key ? "is-active" : ""}`}
+              onClick={() => setTab(item.key)}
             >
-              <Icon size={16} /> {label}
+              {item.label}
             </button>
           ))}
         </div>
 
         {tab === "anime" && (
-          <section className="admin-panel">
-            <div className="admin-toolbar">
+          <section className="panel">
+            <div className="panel__head">
               <div>
-                <h2>Catalog</h2>
-                <p>{animeItems.length} titles in the database.</p>
+                <h2>Anime</h2>
+                <p className="meta">{animeItems.length} titles in the catalog.</p>
               </div>
               <button
                 type="button"
-                className="btn btn--primary btn--sm"
+                className="btn btn--primary"
                 onClick={() => {
                   setEditingAnime(null);
                   setAnimeModalOpen(true);
                 }}
               >
-                <Plus size={15} /> Add anime
+                Add anime
               </button>
             </div>
 
             {animeList.loading ? (
-              <SkeletonRows count={5} />
+              <Loading label="Loading anime..." />
+            ) : animeList.error ? (
+              <ErrorState message={animeList.error} onRetry={animeList.refetch} />
             ) : animeItems.length === 0 ? (
               <EmptyState
-                title="Catalog is empty"
-                message="Create your first anime to get started."
+                title="No anime yet"
+                message="Add the first title to start building the catalog."
                 action={
                   <button
                     type="button"
@@ -357,80 +237,70 @@ export default function AdminPage() {
                       setAnimeModalOpen(true);
                     }}
                   >
-                    <Plus size={15} /> Add anime
+                    Add anime
                   </button>
                 }
               />
             ) : (
               <div className="table-wrap">
-                <table className="admin-table">
+                <table className="table">
                   <thead>
                     <tr>
                       <th>Title</th>
                       <th>Status</th>
                       <th>Type</th>
                       <th>Year</th>
-                      <th>EPs</th>
-                      <th>Views</th>
-                      <th aria-label="Actions" />
+                      <th>Episodes</th>
+                      <th>Rating</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {animeItems.map((anime) => (
                       <tr key={anime._id}>
                         <td>
-                          <div className="admin-title-cell">
+                          <div className="title-cell">
                             <Poster
                               src={anime.posterUrl}
                               title={anime.title}
-                              className="admin-title-cell__poster"
+                              className="title-cell__poster"
                             />
                             <div>
                               <Link to={`/anime/${anime.slug}`}>
                                 {anime.title}
                               </Link>
-                              <small>
-                                {(anime.genres || []).slice(0, 3).join(", ")}
-                              </small>
+                              <span className="meta">
+                                {(anime.genres || []).join(", ")}
+                              </span>
                             </div>
                           </div>
                         </td>
-                        <td>
-                          <span className={`tag tag--${anime.status}`}>
-                            {anime.status}
-                          </span>
-                        </td>
+                        <td>{statusLabel(anime.status)}</td>
                         <td>{anime.type}</td>
-                        <td>{anime.releaseYear || "—"}</td>
+                        <td>{anime.releaseYear || "-"}</td>
                         <td>{anime.totalEpisodes || 0}</td>
-                        <td>{formatViews(anime.views)}</td>
                         <td>
-                          <div className="admin-row-actions">
+                          {anime.rating > 0 ? anime.rating.toFixed(1) : "-"}
+                        </td>
+                        <td>
+                          <div className="row-actions">
                             <button
                               type="button"
-                              className="icon-btn"
+                              className="btn btn--sm"
                               onClick={() => {
                                 setEditingAnime(anime);
                                 setAnimeModalOpen(true);
                               }}
-                              aria-label={`Edit ${anime.title}`}
-                              title="Edit"
                             >
-                              <Pencil size={15} />
+                              Edit
                             </button>
                             <button
                               type="button"
-                              className="icon-btn icon-btn--danger"
+                              className="btn btn--sm btn--danger"
                               onClick={() => deleteAnime(anime)}
                               disabled={busyId === anime._id}
-                              aria-label={`Delete ${anime.title}`}
-                              title="Delete"
                             >
-                              {busyId === anime._id ? (
-                                <Spinner size={14} />
-                              ) : (
-                                <Trash2 size={15} />
-                              )}
+                              {busyId === anime._id ? "Deleting..." : "Delete"}
                             </button>
                           </div>
                         </td>
@@ -444,20 +314,19 @@ export default function AdminPage() {
         )}
 
         {tab === "episodes" && (
-          <section className="admin-panel">
-            <div className="admin-toolbar">
+          <section className="panel">
+            <div className="panel__head">
               <div>
                 <h2>Episodes</h2>
-                <p>Manage the episode list for any title.</p>
+                <p className="meta">Choose an anime to manage its episodes.</p>
               </div>
-              <div className="admin-toolbar__actions">
+              <div className="row-actions">
                 <select
                   value={selectedAnimeId}
                   onChange={(event) => setSelectedAnimeId(event.target.value)}
-                  className="admin-select"
                   aria-label="Select anime"
                 >
-                  <option value="">Select anime…</option>
+                  <option value="">Select anime...</option>
                   {animeItems.map((anime) => (
                     <option key={anime._id} value={anime._id}>
                       {anime.title}
@@ -466,29 +335,31 @@ export default function AdminPage() {
                 </select>
                 <button
                   type="button"
-                  className="btn btn--primary btn--sm"
+                  className="btn btn--primary"
                   disabled={!selectedAnimeId}
                   onClick={() => {
                     setEditingEpisode(null);
                     setEpisodeModalOpen(true);
                   }}
                 >
-                  <Plus size={15} /> Add episode
+                  Add episode
                 </button>
               </div>
             </div>
 
             {!selectedAnimeId ? (
               <EmptyState
-                title="Select an anime"
-                message="Choose a title above to manage its episodes."
+                title="No anime selected"
+                message="Add an anime first, then choose it here to manage episodes."
               />
             ) : episodes.loading ? (
-              <SkeletonRows count={5} />
+              <Loading label="Loading episodes..." />
+            ) : episodes.error ? (
+              <ErrorState message={episodes.error} onRetry={episodes.refetch} />
             ) : episodeItems.length === 0 ? (
               <EmptyState
                 title={`${selectedAnime?.title || "This anime"} has no episodes`}
-                message="Add the first episode to make it streamable."
+                message="Add the first episode so it can be watched."
                 action={
                   <button
                     type="button"
@@ -498,79 +369,50 @@ export default function AdminPage() {
                       setEpisodeModalOpen(true);
                     }}
                   >
-                    <Plus size={15} /> Add episode
+                    Add episode
                   </button>
                 }
               />
             ) : (
               <div className="table-wrap">
-                <table className="admin-table">
+                <table className="table">
                   <thead>
                     <tr>
                       <th>#</th>
-                      <th>Episode title</th>
+                      <th>Title</th>
                       <th>Duration</th>
                       <th>Air date</th>
-                      <th>Views</th>
-                      <th>Source</th>
-                      <th aria-label="Actions" />
+                      <th>Video source</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {episodeItems.map((episode) => (
                       <tr key={episode._id}>
+                        <td>{episode.episodeNumber}</td>
+                        <td>{episode.title}</td>
+                        <td>{episode.durationMinutes || 24} min</td>
+                        <td>{episode.airedAt ? formatDate(episode.airedAt) : "-"}</td>
+                        <td>{videoType(episode.videoUrl)}</td>
                         <td>
-                          <span className="admin-ep-number">
-                            S{episode.season} E{episode.episodeNumber}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="admin-ep-title">
-                            <strong>{episode.title}</strong>
-                            {episode.filler && (
-                              <span className="tag tag--filler">Filler</span>
-                            )}
-                          </div>
-                        </td>
-                        <td>{episode.durationMinutes || 24}m</td>
-                        <td>{formatDate(episode.airedAt)}</td>
-                        <td>{formatViews(episode.views)}</td>
-                        <td>
-                          <span className="admin-source">
-                            {episode.videoUrl?.includes(".m3u8")
-                              ? "HLS"
-                              : episode.videoUrl
-                              ? "MP4"
-                              : "None"}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="admin-row-actions">
+                          <div className="row-actions">
                             <button
                               type="button"
-                              className="icon-btn"
+                              className="btn btn--sm"
                               onClick={() => {
                                 setEditingEpisode(episode);
                                 setEpisodeModalOpen(true);
                               }}
-                              aria-label={`Edit episode ${episode.episodeNumber}`}
-                              title="Edit"
                             >
-                              <Pencil size={15} />
+                              Edit
                             </button>
                             <button
                               type="button"
-                              className="icon-btn icon-btn--danger"
+                              className="btn btn--sm btn--danger"
                               onClick={() => deleteEpisode(episode)}
                               disabled={busyId === episode._id}
-                              aria-label={`Delete episode ${episode.episodeNumber}`}
-                              title="Delete"
                             >
-                              {busyId === episode._id ? (
-                                <Spinner size={14} />
-                              ) : (
-                                <Trash2 size={15} />
-                              )}
+                              {busyId === episode._id ? "Deleting..." : "Delete"}
                             </button>
                           </div>
                         </td>
@@ -584,105 +426,73 @@ export default function AdminPage() {
         )}
 
         {tab === "users" && (
-          <section className="admin-panel">
-            <div className="admin-toolbar">
+          <section className="panel">
+            <div className="panel__head">
               <div>
                 <h2>Users</h2>
-                <p>{users.data?.results?.length || 0} registered accounts.</p>
+                <p className="meta">
+                  {users.data?.results?.length || 0} registered accounts.
+                </p>
               </div>
             </div>
 
             {users.loading ? (
-              <SkeletonRows count={5} />
+              <Loading label="Loading users..." />
+            ) : users.error ? (
+              <ErrorState message={users.error} onRetry={users.refetch} />
             ) : (
               <div className="table-wrap">
-                <table className="admin-table">
+                <table className="table">
                   <thead>
                     <tr>
-                      <th>User</th>
+                      <th>Username</th>
+                      <th>Email</th>
                       <th>Role</th>
                       <th>Watchlist</th>
-                      <th>History</th>
                       <th>Joined</th>
-                      <th aria-label="Actions" />
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(users.data?.results || []).map((item) => (
-                      <tr key={item._id}>
-                        <td>
-                          <div className="admin-title-cell">
-                            {item.avatarUrl ? (
-                              <img
-                                src={item.avatarUrl}
-                                alt=""
-                                className="avatar avatar--xs"
-                              />
-                            ) : (
-                              <span className="avatar avatar--xs avatar--fallback">
-                                {initials(item.username)}
-                              </span>
-                            )}
-                            <div>
-                              <strong>{item.username}</strong>
-                              <small>{item.email}</small>
+                    {(users.data?.results || []).map((item) => {
+                      const isSelf =
+                        String(item._id) === String(currentUser?.id);
+                      return (
+                        <tr key={item._id}>
+                          <td>{item.username}</td>
+                          <td>{item.email}</td>
+                          <td>
+                            <span className="tag">
+                              {item.role === "admin" ? "Admin" : "User"}
+                            </span>
+                          </td>
+                          <td>{item.watchlistCount}</td>
+                          <td>{formatDate(item.createdAt)}</td>
+                          <td>
+                            <div className="row-actions">
+                              <button
+                                type="button"
+                                className="btn btn--sm"
+                                onClick={() => toggleRole(item)}
+                                disabled={isSelf || busyId === item._id}
+                              >
+                                {item.role === "admin"
+                                  ? "Make user"
+                                  : "Make admin"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--danger"
+                                onClick={() => deleteUser(item)}
+                                disabled={isSelf || busyId === item._id}
+                              >
+                                Delete
+                              </button>
                             </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span
-                            className={`tag ${
-                              item.role === "admin" ? "tag--admin" : "tag--soft"
-                            }`}
-                          >
-                            {item.role}
-                          </span>
-                        </td>
-                        <td>{item.watchlistCount}</td>
-                        <td>{item.historyCount}</td>
-                        <td>{formatDate(item.createdAt)}</td>
-                        <td>
-                          <div className="admin-row-actions">
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => toggleRole(item)}
-                              disabled={
-                                busyId === item._id ||
-                                String(item._id) === String(currentUser?.id)
-                              }
-                              aria-label={`Make ${item.username} ${
-                                item.role === "admin" ? "user" : "admin"
-                              }`}
-                              title={
-                                item.role === "admin"
-                                  ? "Remove admin"
-                                  : "Make admin"
-                              }
-                            >
-                              {item.role === "admin" ? (
-                                <ShieldOff size={15} />
-                              ) : (
-                                <Shield size={15} />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn icon-btn--danger"
-                              onClick={() => deleteUser(item)}
-                              disabled={
-                                busyId === item._id ||
-                                String(item._id) === String(currentUser?.id)
-                              }
-                              aria-label={`Delete ${item.username}`}
-                              title="Delete user"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -691,55 +501,51 @@ export default function AdminPage() {
         )}
 
         {tab === "comments" && (
-          <section className="admin-panel">
-            <div className="admin-toolbar">
+          <section className="panel">
+            <div className="panel__head">
               <div>
-                <h2>Community comments</h2>
-                <p>Latest 100 comments across the catalog.</p>
+                <h2>Comments</h2>
+                <p className="meta">Latest 100 comments from the site.</p>
               </div>
             </div>
 
             {comments.loading ? (
-              <SkeletonRows count={5} />
+              <Loading label="Loading comments..." />
+            ) : comments.error ? (
+              <ErrorState message={comments.error} onRetry={comments.refetch} />
             ) : (comments.data?.results || []).length === 0 ? (
               <EmptyState
                 title="No comments yet"
-                message="Community discussion will appear here."
+                message="Comments posted on anime pages will appear here."
               />
             ) : (
               <div className="admin-comments">
                 {(comments.data?.results || []).map((comment) => (
                   <article key={comment._id} className="admin-comment">
                     <div className="admin-comment__head">
-                      <UserCell
-                        user={comment.user?.username || "Deleted user"}
-                        avatarUrl={comment.user?.avatarUrl}
-                      />
-                      <span>
-                        {comment.anime?.title || "Unknown anime"}
-                        {comment.episode
-                          ? ` • S${comment.episode.season} E${comment.episode.episodeNumber}`
-                          : ""}
+                      <strong>{comment.user?.username || "Deleted user"}</strong>
+                      <span className="meta">
+                        on {comment.anime?.title || "Unknown anime"} -{" "}
+                        {timeAgo(comment.createdAt)}
                       </span>
-                      <time>{timeAgo(comment.createdAt)}</time>
                     </div>
                     <p>{comment.content}</p>
-                    <div className="admin-comment__actions">
+                    <div className="row-actions">
                       {comment.anime?.slug && (
                         <Link
                           to={`/anime/${comment.anime.slug}`}
-                          className="btn btn--ghost btn--sm"
+                          className="btn btn--sm"
                         >
                           View anime
                         </Link>
                       )}
                       <button
                         type="button"
-                        className="btn btn--danger btn--sm"
+                        className="btn btn--sm btn--danger"
                         onClick={() => deleteComment(comment)}
                         disabled={busyId === comment._id}
                       >
-                        <Trash2 size={14} /> Delete
+                        Delete
                       </button>
                     </div>
                   </article>

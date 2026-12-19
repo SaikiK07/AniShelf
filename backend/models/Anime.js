@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 
+// One anime title in the catalog.
 const animeSchema = new mongoose.Schema(
   {
     title: {
@@ -15,10 +16,6 @@ const animeSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
-    altTitles: {
-      type: [String],
-      default: [],
-    },
     synopsis: {
       type: String,
       default: "",
@@ -27,42 +24,27 @@ const animeSchema = new mongoose.Schema(
     genres: {
       type: [String],
       default: [],
-      index: true,
     },
     releaseYear: {
       type: Number,
       min: 1900,
       max: 2100,
     },
-    season: {
-      type: String,
-      default: "",
-    },
     status: {
       type: String,
       enum: ["airing", "completed", "upcoming"],
       default: "upcoming",
-      index: true,
     },
     type: {
       type: String,
       enum: ["TV", "Movie", "OVA", "ONA", "Special"],
       default: "TV",
-      index: true,
     },
     studio: {
       type: String,
       default: "",
     },
     posterUrl: {
-      type: String,
-      default: "",
-    },
-    bannerUrl: {
-      type: String,
-      default: "",
-    },
-    trailerUrl: {
       type: String,
       default: "",
     },
@@ -77,31 +59,8 @@ const animeSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
-    featured: {
-      type: Boolean,
-      default: false,
-      index: true,
-    },
-    views: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
   },
-  {
-    timestamps: true,
-    toJSON: {
-      transform(_doc, ret) {
-        delete ret.__v;
-        return ret;
-      },
-    },
-  }
+  { timestamps: true, versionKey: false }
 );
-
-animeSchema.index({ title: "text", altTitles: "text", synopsis: "text" });
-animeSchema.index({ createdAt: -1 });
-animeSchema.index({ rating: -1 });
-animeSchema.index({ views: -1 });
 
 module.exports = mongoose.model("Anime", animeSchema);

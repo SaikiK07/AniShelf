@@ -1,239 +1,204 @@
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Bookmark,
-  Clock3,
-  Compass,
-  Flame,
-  Play,
-  Sparkles,
-  Star,
-  TrendingUp,
-  Users,
-} from "lucide-react";
-import HeroCarousel from "../components/HeroCarousel";
-import SectionHeader from "../components/SectionHeader";
 import AnimeGrid from "../components/AnimeGrid";
-import EpisodeCard from "../components/EpisodeCard";
-import GenrePills from "../components/GenrePills";
+import { BookmarkIcon, PlayIcon, StarIcon } from "../components/Icons";
 import Poster from "../components/Poster";
-import useFetch from "../hooks/useFetch";
-import useDocumentTitle from "../hooks/useDocumentTitle";
 import { useAuth } from "../context/AuthContext";
-import { episodeLabel, formatMinutes, timeAgo } from "../utils/format";
+import useDocumentTitle from "../hooks/useDocumentTitle";
+import useFetch from "../hooks/useFetch";
+import useWatchlist from "../hooks/useWatchlist";
+import { statusLabel, truncate } from "../utils/format";
 
-export default function HomePage() {
-  useDocumentTitle();
-  const { user } = useAuth();
-
-  const trending = useFetch("/anime?sort=popular&limit=10");
-  const latest = useFetch("/anime/latest-episodes?limit=8");
-  const topRated = useFetch("/anime?sort=rating&limit=8");
-  const genres = useFetch("/anime/genres");
-  const continueWatching = useFetch(
-    user ? "/users/continue-watching" : null
-  );
-
-  const continueItems = continueWatching.data?.results || [];
+function FeaturedHero({ anime }) {
+  const { toggle, isSaved, busyId } = useWatchlist();
+  const saved = isSaved(anime._id);
+  const busy = busyId === String(anime._id);
 
   return (
-    <div className="home">
-      <HeroCarousel />
+    <section className="hero">
+      {anime.posterUrl && (
+        <div
+          className="hero__backdrop"
+          style={{ backgroundImage: `url("${anime.posterUrl}")` }}
+          aria-hidden="true"
+        />
+      )}
+      <div className="hero__overlay" aria-hidden="true" />
 
-      {user && continueItems.length > 0 && (
-        <section className="section section--tight">
-          <div className="container">
-            <SectionHeader
-              title="Continue watching"
-              subtitle={`Pick up where you left off, ${user.username}.`}
-              icon={<Clock3 size={19} />}
-              to="/profile?tab=continue"
-              linkLabel="View all"
-            />
-            <div className="continue-row">
-              {continueItems.map((item) => (
+      <div className="container hero__inner">
+        <div className="hero__content">
+          <span className="eyebrow">Featured anime</span>
+          <h1>{anime.title}</h1>
+
+          <div className="hero__meta">
+            {anime.rating > 0 && (
+              <span className="pill pill--rating">
+                <StarIcon size={13} />
+                {anime.rating.toFixed(1)}
+              </span>
+            )}
+            {anime.releaseYear && (
+              <span className="pill">{anime.releaseYear}</span>
+            )}
+            {anime.type && <span className="pill">{anime.type}</span>}
+            <span className={`badge badge--${anime.status}`}>
+              {statusLabel(anime.status)}
+            </span>
+            {anime.totalEpisodes > 0 && (
+              <span className="pill">{anime.totalEpisodes} episodes</span>
+            )}
+          </div>
+
+          {(anime.genres || []).length > 0 && (
+            <div className="hero__genres">
+              {anime.genres.map((genre) => (
                 <Link
-                  key={item.episode._id}
-                  to={`/watch/${item.episode._id}`}
-                  className="continue-card"
+                  key={genre}
+                  to={`/browse?genre=${encodeURIComponent(genre)}`}
+                  className="tag"
                 >
-                  <div className="continue-card__thumb-wrap">
-                    <Poster
-                      src={
-                        item.anime.bannerUrl ||
-                        item.anime.posterUrl ||
-                        item.episode.thumbnailUrl
-                      }
-                      title={item.anime.title}
-                      className="continue-card__thumb"
-                    />
-                    <span className="continue-card__shade" />
-                    <span className="continue-card__play">
-                      <Play size={17} fill="currentColor" />
-                    </span>
-                    <span className="badge badge--episode">
-                      {episodeLabel(item.episode)}
-                    </span>
-                  </div>
-                  <div className="continue-card__body">
-                    <strong>{item.anime.title}</strong>
-                    <small>{item.episode.title}</small>
-                    <div className="progress">
-                      <span style={{ width: `${item.percent || 0}%` }} />
-                    </div>
-                    <div className="continue-card__meta">
-                      <span>{item.percent || 0}% watched</span>
-                      <span>{timeAgo(item.updatedAt)}</span>
-                    </div>
-                  </div>
+                  {genre}
                 </Link>
               ))}
             </div>
+          )}
+
+          <p className="hero__synopsis">
+            {anime.synopsis
+              ? truncate(anime.synopsis, 240)
+              : "No synopsis has been added for this title yet."}
+          </p>
+
+          <div className="hero__actions">
+            <Link to={`/anime/${anime.slug}`} className="btn btn--primary">
+              <PlayIcon size={15} />
+              View episodes
+            </Link>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => toggle(anime)}
+              disabled={busy}
+            >
+              <BookmarkIcon size={15} filled={saved} />
+              {saved ? "In your list" : "Add to list"}
+            </button>
           </div>
-        </section>
+        </div>
+
+        <Link
+          to={`/anime/${anime.slug}`}
+          className="hero__poster"
+          aria-label={anime.title}
+        >
+          <Poster src={anime.posterUrl} title={anime.title} eager />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function EmptyHero({ user, isAdmin }) {
+  return (
+    <section className="hero hero--plain">
+      <div className="hero__overlay" aria-hidden="true" />
+      <div className="container hero__inner">
+        <div className="hero__content">
+          <span className="eyebrow">Anime streaming and watchlist</span>
+          <h1>Find your next anime to watch.</h1>
+          <p className="hero__synopsis">
+            Browse the catalog, follow episodes, keep a personal watchlist and
+            join the discussion. The catalog is managed by an admin account.
+          </p>
+          <div className="hero__actions">
+            {user ? (
+              <Link to="/browse" className="btn btn--primary">
+                Browse anime
+              </Link>
+            ) : (
+              <>
+                <Link to="/register" className="btn btn--primary">
+                  Create account
+                </Link>
+                <Link to="/login" className="btn">
+                  Sign in
+                </Link>
+              </>
+            )}
+            {isAdmin && (
+              <Link to="/admin" className="btn">
+                Open admin page
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function HomePage() {
+  useDocumentTitle("Home");
+  const { user, isAdmin } = useAuth();
+  const list = useFetch("/anime");
+  const genres = useFetch("/anime/genres");
+
+  const items = list.data?.results || [];
+  const genreList = genres.data?.results || [];
+
+  // Pick the highest rated title for the spotlight, or the newest one.
+  const featured =
+    [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))[0] || null;
+
+  const latest = items.slice(0, 12);
+
+  return (
+    <div className="home-page">
+      {featured ? (
+        <FeaturedHero anime={featured} />
+      ) : (
+        <EmptyHero user={user} isAdmin={isAdmin} />
       )}
 
-      <section className="section">
-        <div className="container">
-          <SectionHeader
-            title="Trending now"
-            subtitle="The shows everyone on AniShelf is watching this week."
-            icon={<Flame size={19} />}
-            to="/browse?sort=popular"
-          />
-          <AnimeGrid
-            anime={trending.data?.results || []}
-            loading={trending.loading}
-            error={trending.error}
-            onRetry={trending.refetch}
-            skeletonCount={10}
-          />
+      {genreList.length > 0 && (
+        <div className="container genre-strip">
+          <span className="genre-strip__label">Genres:</span>
+          {genreList.map((genre) => (
+            <Link
+              key={genre}
+              to={`/browse?genre=${encodeURIComponent(genre)}`}
+              className="tag"
+            >
+              {genre}
+            </Link>
+          ))}
         </div>
-      </section>
+      )}
 
-      <section className="section section--muted">
-        <div className="container">
-          <SectionHeader
-            title="Fresh episodes"
-            subtitle="Newly added episodes, ready to stream."
-            icon={<Play size={18} />}
-            to="/browse?sort=latest"
-          />
-
-          {latest.loading ? (
-            <div className="episode-grid">
-              {Array.from({ length: 8 }).map((_, index) => (
-                <div key={index} className="skeleton skeleton--episode-card" />
-              ))}
-            </div>
-          ) : latest.error ? (
-            <p className="inline-error">{latest.error}</p>
-          ) : (
-            <div className="episode-grid">
-              {(latest.data?.results || []).map((episode) => (
-                <EpisodeCard key={episode._id} episode={episode} />
-              ))}
-            </div>
-          )}
+      <section className="container section">
+        <div className="section-head">
+          <h2>{items.length > 0 ? "Latest additions" : "Catalog"}</h2>
+          <Link to="/browse">Browse all</Link>
         </div>
-      </section>
 
-      <section className="section">
-        <div className="container">
-          <SectionHeader
-            title="Top rated"
-            subtitle="The highest-scoring stories on the shelf."
-            icon={<Star size={18} />}
-            to="/browse?sort=rating"
-          />
-          <AnimeGrid
-            anime={topRated.data?.results || []}
-            loading={topRated.loading}
-            error={topRated.error}
-            onRetry={topRated.refetch}
-            skeletonCount={8}
-          />
-        </div>
-      </section>
-
-      <section className="section section--muted">
-        <div className="container">
-          <SectionHeader
-            title="Browse by genre"
-            subtitle="Explore titles by genre."
-            icon={<Compass size={19} />}
-            to="/browse"
-            linkLabel="Open catalog"
-          />
-          {genres.loading ? (
-            <div className="genre-pills">
-              {Array.from({ length: 10 }).map((_, index) => (
-                <span key={index} className="skeleton skeleton--pill" />
-              ))}
-            </div>
-          ) : (
-            <GenrePills genres={genres.data?.results || []} asLinks limit={16} />
-          )}
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container">
-          <div className="feature-band">
-            <div className="feature-band__content">
-              <span className="eyebrow">
-                <Sparkles size={14} /> Member features
-              </span>
-              <h2>Your watchlist, history and progress in one place.</h2>
-              <p>
-                Create a free account to save anime, resume episodes and join
-                the discussion under every episode.
-              </p>
-              <div className="feature-band__actions">
-                {user ? (
-                  <>
-                    <Link to="/profile" className="btn btn--primary btn--lg">
-                      <Bookmark size={17} /> Open my shelf
-                    </Link>
-                    <Link
-                      to="/browse"
-                      className="btn btn--outline btn--lg"
-                    >
-                      Browse anime <ArrowRight size={16} />
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link to="/register" className="btn btn--primary btn--lg">
-                      <Sparkles size={17} /> Create free account
-                    </Link>
-                    <Link to="/login" className="btn btn--outline btn--lg">
-                      Sign in
-                    </Link>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="feature-band__cards">
-              <div className="feature-mini">
-                <TrendingUp size={20} />
-                <strong>Track progress</strong>
-                <span>Resume every episode exactly where you stopped.</span>
-              </div>
-              <div className="feature-mini">
-                <Users size={20} />
-                <strong>Community</strong>
-                <span>Comment, like and react with other fans.</span>
-              </div>
-              <div className="feature-mini">
-                <Clock3 size={20} />
-                <strong>History</strong>
-                <span>See how many minutes you have watched.</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AnimeGrid
+          anime={latest}
+          loading={list.loading}
+          error={list.error}
+          onRetry={list.refetch}
+          emptyTitle="No anime in the catalog yet"
+          emptyMessage={
+            isAdmin
+              ? "Add your first title from the admin page to get the catalog started."
+              : "An admin can add anime from the admin page."
+          }
+          action={
+            isAdmin ? (
+              <Link to="/admin" className="btn btn--primary">
+                Open admin page
+              </Link>
+            ) : null
+          }
+        />
       </section>
     </div>
   );

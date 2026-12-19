@@ -1,24 +1,18 @@
 import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
 import api, { getErrorMessage } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import Modal from "./Modal";
 
 const EMPTY = {
   title: "",
-  altTitles: "",
   synopsis: "",
   genres: "",
   releaseYear: "",
-  season: "",
   status: "upcoming",
   type: "TV",
   studio: "",
-  posterUrl: "/posters/default.svg",
-  bannerUrl: "/banners/default.svg",
-  trailerUrl: "",
+  posterUrl: "",
   rating: "",
-  featured: false,
 };
 
 export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
@@ -33,19 +27,14 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
     if (anime) {
       setForm({
         title: anime.title || "",
-        altTitles: (anime.altTitles || []).join(", "),
         synopsis: anime.synopsis || "",
         genres: (anime.genres || []).join(", "),
         releaseYear: anime.releaseYear ? String(anime.releaseYear) : "",
-        season: anime.season || "",
         status: anime.status || "upcoming",
         type: anime.type || "TV",
         studio: anime.studio || "",
-        posterUrl: anime.posterUrl || "/posters/default.svg",
-        bannerUrl: anime.bannerUrl || "/banners/default.svg",
-        trailerUrl: anime.trailerUrl || "",
+        posterUrl: anime.posterUrl || "",
         rating: anime.rating ? String(anime.rating) : "",
-        featured: Boolean(anime.featured),
       });
     } else {
       setForm(EMPTY);
@@ -67,32 +56,26 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
       return;
     }
 
-    if (!form.genres.trim()) {
-      setError("Add at least one genre (comma separated)");
+    const genres = form.genres
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    if (genres.length === 0) {
+      setError("Add at least one genre");
       return;
     }
 
     const payload = {
       title: form.title.trim(),
-      altTitles: form.altTitles
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
       synopsis: form.synopsis.trim(),
-      genres: form.genres
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
-      releaseYear: form.releaseYear ? Number(form.releaseYear) : undefined,
-      season: form.season.trim(),
+      genres,
+      releaseYear: form.releaseYear === "" ? "" : Number(form.releaseYear),
       status: form.status,
       type: form.type,
       studio: form.studio.trim(),
       posterUrl: form.posterUrl.trim(),
-      bannerUrl: form.bannerUrl.trim(),
-      trailerUrl: form.trailerUrl.trim(),
       rating: form.rating ? Number(form.rating) : 0,
-      featured: form.featured,
     };
 
     setBusy(true);
@@ -102,7 +85,7 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
         addToast("Anime updated", "success");
       } else {
         await api.post("/anime", payload);
-        addToast("Anime created", "success");
+        addToast("Anime added", "success");
       }
       onSaved?.();
       onClose?.();
@@ -117,12 +100,11 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={anime ? `Edit ${anime.title}` : "Add new anime"}
-      eyebrow="Catalog"
+      title={anime ? `Edit ${anime.title}` : "Add anime"}
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
           <button
@@ -131,8 +113,7 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
             className="btn btn--primary"
             disabled={busy}
           >
-            {busy ? <Loader2 size={16} className="spinner" /> : <Save size={16} />}
-            {anime ? "Save changes" : "Create anime"}
+            {busy ? "Saving..." : anime ? "Save changes" : "Add anime"}
           </button>
         </>
       }
@@ -140,26 +121,25 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
       <form id="anime-form" className="form" onSubmit={handleSubmit}>
         {error && <div className="form__error">{error}</div>}
 
-        <div className="form__grid form__grid--2">
-          <label className="field">
-            <span>Title *</span>
-            <input
-              value={form.title}
-              onChange={(event) => update("title", event.target.value)}
-              placeholder="Celestial Blade Chronicles"
-              required
-            />
-          </label>
+        <label className="field">
+          <span>Title</span>
+          <input
+            value={form.title}
+            onChange={(event) => update("title", event.target.value)}
+            placeholder="Anime title"
+            required
+          />
+        </label>
 
-          <label className="field">
-            <span>Alt titles</span>
-            <input
-              value={form.altTitles}
-              onChange={(event) => update("altTitles", event.target.value)}
-              placeholder="Tenkyuu no Ken, Sky Blade"
-            />
-          </label>
-        </div>
+        <label className="field">
+          <span>Genres (comma separated)</span>
+          <input
+            value={form.genres}
+            onChange={(event) => update("genres", event.target.value)}
+            placeholder="Action, Comedy"
+            required
+          />
+        </label>
 
         <label className="field">
           <span>Synopsis</span>
@@ -167,17 +147,7 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
             rows={4}
             value={form.synopsis}
             onChange={(event) => update("synopsis", event.target.value)}
-            placeholder="What is this story about?"
-          />
-        </label>
-
-        <label className="field">
-          <span>Genres * (comma separated)</span>
-          <input
-            value={form.genres}
-            onChange={(event) => update("genres", event.target.value)}
-            placeholder="Action, Adventure, Fantasy"
-            required
+            placeholder="Short description of the story"
           />
         </label>
 
@@ -194,30 +164,6 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
             />
           </label>
 
-          <label className="field">
-            <span>Season</span>
-            <input
-              value={form.season}
-              onChange={(event) => update("season", event.target.value)}
-              placeholder="Fall 2025"
-            />
-          </label>
-
-          <label className="field">
-            <span>Rating (0–10)</span>
-            <input
-              type="number"
-              min="0"
-              max="10"
-              step="0.1"
-              value={form.rating}
-              onChange={(event) => update("rating", event.target.value)}
-              placeholder="8.5"
-            />
-          </label>
-        </div>
-
-        <div className="form__grid form__grid--3">
           <label className="field">
             <span>Status</span>
             <select
@@ -243,63 +189,43 @@ export default function AnimeFormModal({ open, onClose, anime, onSaved }) {
               <option value="Special">Special</option>
             </select>
           </label>
+        </div>
 
+        <div className="form__grid form__grid--2">
           <label className="field">
             <span>Studio</span>
             <input
               value={form.studio}
               onChange={(event) => update("studio", event.target.value)}
-              placeholder="Studio Lumen"
-            />
-          </label>
-        </div>
-
-        <div className="form__grid form__grid--2">
-          <label className="field">
-            <span>Poster URL</span>
-            <input
-              value={form.posterUrl}
-              onChange={(event) => update("posterUrl", event.target.value)}
-              placeholder="/posters/my-anime.svg or https://…"
+              placeholder="Studio name"
             />
           </label>
 
           <label className="field">
-            <span>Banner URL</span>
+            <span>Rating (0 to 10)</span>
             <input
-              value={form.bannerUrl}
-              onChange={(event) => update("bannerUrl", event.target.value)}
-              placeholder="/banners/my-anime.svg or https://…"
+              type="number"
+              min="0"
+              max="10"
+              step="0.1"
+              value={form.rating}
+              onChange={(event) => update("rating", event.target.value)}
+              placeholder="8.0"
             />
           </label>
         </div>
 
         <label className="field">
-          <span>Trailer URL</span>
+          <span>Poster image URL</span>
           <input
-            value={form.trailerUrl}
-            onChange={(event) => update("trailerUrl", event.target.value)}
-            placeholder="https://…"
+            value={form.posterUrl}
+            onChange={(event) => update("posterUrl", event.target.value)}
+            placeholder="https://... (optional)"
           />
+          <small className="muted">
+            Leave blank to show the title initials instead.
+          </small>
         </label>
-
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={form.featured}
-            onChange={(event) => update("featured", event.target.checked)}
-          />
-          <span>
-            <strong>Feature on the homepage</strong>
-            <small>Featured anime appear in the hero carousel.</small>
-          </span>
-        </label>
-
-        <p className="form__hint">
-          Tip: generated demo artwork lives at <code>/posters/&lt;slug&gt;.svg</code>{" "}
-          and <code>/banners/&lt;slug&gt;.svg</code>. You can also paste any image
-          URL.
-        </p>
       </form>
     </Modal>
   );

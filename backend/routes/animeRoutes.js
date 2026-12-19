@@ -5,76 +5,57 @@ const Episode = require("../models/Episode");
 const Comment = require("../models/Comment");
 const User = require("../models/User");
 const { protect, adminOnly } = require("../middleware/auth");
-const {
-  asyncHandler,
-  escapeRegex,
-  parsePagination,
-  uniqueSlug,
-  clampNumber,
-} = require("../utils/helpers");
+const { uniqueSlug } = require("../utils/helpers");
 
 const router = express.Router();
 
 const STATUSES = ["airing", "completed", "upcoming"];
 const TYPES = ["TV", "Movie", "OVA", "ONA", "Special"];
 
+// Turns "Action, Fantasy" or ["Action", "Fantasy"] into a clean array.
 function normalizeGenres(value) {
+  let list = [];
+
   if (Array.isArray(value)) {
-    return [...new Set(value.map((item) => String(item).trim()).filter(Boolean))];
+    list = value;
+  } else if (typeof value === "string") {
+    list = value.split(",");
   }
 
-  if (typeof value === "string") {
-    return [
-      ...new Set(
-        value
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean)
-      ),
-    ];
+  const cleaned = [];
+  for (const item of list) {
+    const name = String(item).trim();
+    if (name && !cleaned.includes(name)) {
+      cleaned.push(name);
+    }
   }
 
-  return [];
-}
-
-async function syncEpisodeCount(animeId) {
-  const count = await Episode.countDocuments({ anime: animeId });
-  await Anime.findByIdAndUpdate(animeId, { totalEpisodes: count });
-  return count;
+  return cleaned;
 }
 
 // GET /api/anime
-router.get(
-  "/",
-  asyncHandler(async (req, res) => {
-    const {
-      search,
-      genre,
-      status,
-      type,
-      year,
-      featured,
-      minRating,
-      sort = "latest",
-    } = req.query;
-
+// Lists anime. Supports search, genre, status and type filters.
+router.get("/", async (req, res, next) => {
+  try {
+    const { search, genre, status, type } = req.query;
     const filter = {};
 
     if (search) {
-      const regex = new RegExp(escapeRegex(String(search).trim()), "i");
+      // Escape regex symbols so the user's text is matched literally.
+      const safeSearch = String(search)
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(safeSearch, "i");
+
       filter.$or = [
         { title: regex },
-        { altTitles: regex },
         { synopsis: regex },
         { studio: regex },
       ];
     }
 
     if (genre) {
-      filter.genres = {
-        $regex: `^${escapeRegex(String(genre).trim())}$`,
-        $options: "i",
-      };
+      filter.genres = String(genre).trim();
     }
 
     if (status && STATUSES.includes(status)) {
@@ -85,160 +66,92 @@ router.get(
       filter.type = type;
     }
 
-    if (year) {
-      const parsedYear = parseInt(year, 10);
-      if (Number.isFinite(parsedYear)) filter.releaseYear = parsedYear;
-    }
-
-    if (featured === "true") {
-      filter.featured = true;
-    }
-
-    if (minRating) {
-      const parsedRating = Number(minRating);
-      if (Number.isFinite(parsedRating)) filter.rating = { $gte: parsedRating };
-    }
-
-    const sortMap = {
-      latest: { createdAt: -1 },
-      oldest: { createdAt: 1 },
-      popular: { views: -1 },
-      rating: { rating: -1 },
-      title: { title: 1 },
-      year: { releaseYear: -1 },
-    };
-
-    const { page, limit, skip } = parsePagination(req.query, {
-      defaultLimit: 24,
-      maxLimit: 100,
-    });
-
-    const [results, total] = await Promise.all([
-      Anime.find(filter)
-        .sort(sortMap[sort] || sortMap.latest)
-        .skip(skip)
-        .limit(limit),
-      Anime.countDocuments(filter),
-    ]);
-
-    res.json({
-      page,
-      limit,
-      total,
-      totalPages: Math.max(Math.ceil(total / limit), 1),
-      results,
-    });
-  })
-);
+    const results = await Anime.find(filter).sort({ createdAt: -1 });
+    res.json({ results });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/anime/genres
-router.get(
-  "/genres",
-  asyncHandler(async (_req, res) => {
-    const results = await Anime.aggregate([
-      { $unwind: "$genres" },
-      { $group: { _id: "$genres", count: { $sum: 1 } } },
-      { $sort: { count: -1, _id: 1 } },
-      { $project: { _id: 0, name: "$_id", count: 1 } },
-    ]);
+// Returns the list of genres that are currently used by at least one anime.
+router.get("/genres", async (req, res, next) => {
+  try {
+    const allAnime = await Anime.find().select("genres");
+    const names = new Set();
 
-    res.json({ results });
-  })
-);
-
-// GET /api/anime/featured
-router.get(
-  "/featured",
-  asyncHandler(async (_req, res) => {
-    let results = await Anime.find({ featured: true })
-      .sort({ rating: -1, views: -1 })
-      .limit(6);
-
-    if (results.length === 0) {
-      results = await Anime.find().sort({ rating: -1, views: -1 }).limit(6);
+    for (const anime of allAnime) {
+      for (const genre of anime.genres) {
+        names.add(genre);
+      }
     }
 
+    res.json({ results: [...names].sort() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/anime/:animeId/episodes
+// Lists all episodes of one anime in watch order.
+router.get("/:animeId/episodes", async (req, res, next) => {
+  try {
+    const anime = await Anime.findById(req.params.animeId);
+    if (!anime) {
+      return res.status(404).json({ message: "Anime not found" });
+    }
+
+    const results = await Episode.find({ anime: anime._id }).sort({
+      episodeNumber: 1,
+    });
+
     res.json({ results });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
-// GET /api/anime/latest-episodes
-router.get(
-  "/latest-episodes",
-  asyncHandler(async (req, res) => {
-    const limit = Math.min(
-      Math.max(parseInt(req.query.limit, 10) || 8, 1),
-      30
-    );
-
-    const results = await Episode.find({ videoUrl: { $ne: "" } })
-      .sort({ airedAt: -1, createdAt: -1 })
-      .limit(limit)
-      .populate(
-        "anime",
-        "title slug posterUrl bannerUrl status type releaseYear rating"
-      )
-      .lean();
-
-    res.json({ results: results.filter((episode) => episode.anime) });
-  })
-);
-
-// GET /api/anime/:identifier (id or slug)
-router.get(
-  "/:identifier",
-  asyncHandler(async (req, res) => {
+// GET /api/anime/:identifier
+// Finds one anime by its slug or id and includes its episodes.
+router.get("/:identifier", async (req, res, next) => {
+  try {
     const { identifier } = req.params;
 
-    const query = mongoose.isValidObjectId(identifier)
-      ? { _id: identifier }
-      : { slug: identifier.toLowerCase() };
-
-    const anime = await Anime.findOneAndUpdate(
-      query,
-      { $inc: { views: 1 } },
-      { returnDocument: "after" }
-    );
+    let anime;
+    if (mongoose.isValidObjectId(identifier)) {
+      anime = await Anime.findById(identifier);
+    } else {
+      anime = await Anime.findOne({ slug: identifier.toLowerCase() });
+    }
 
     if (!anime) {
       return res.status(404).json({ message: "Anime not found" });
     }
 
-    const [episodeCount, related] = await Promise.all([
-      Episode.countDocuments({ anime: anime._id }),
-      Anime.find({
-        _id: { $ne: anime._id },
-        genres: { $in: anime.genres },
-      })
-        .sort({ rating: -1, views: -1 })
-        .limit(6),
-    ]);
+    const episodes = await Episode.find({ anime: anime._id }).sort({
+      episodeNumber: 1,
+    });
 
-    res.json({ anime, related, episodeCount });
-  })
-);
+    res.json({ anime, episodes });
+  } catch (error) {
+    next(error);
+  }
+});
 
-// POST /api/anime (admin)
-router.post(
-  "/",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// POST /api/anime (admin only)
+// Creates a new anime.
+router.post("/", protect, adminOnly, async (req, res, next) => {
+  try {
     const {
       title,
-      altTitles,
       synopsis,
       genres,
       releaseYear,
-      season,
       status,
       type,
       studio,
       posterUrl,
-      bannerUrl,
-      trailerUrl,
       rating,
-      featured,
     } = req.body;
 
     if (!title || !String(title).trim()) {
@@ -247,7 +160,9 @@ router.post(
 
     const normalizedGenres = normalizeGenres(genres);
     if (normalizedGenres.length === 0) {
-      return res.status(400).json({ message: "At least one genre is required" });
+      return res
+        .status(400)
+        .json({ message: "At least one genre is required" });
     }
 
     if (status && !STATUSES.includes(status)) {
@@ -269,33 +184,28 @@ router.post(
 
     const anime = await Anime.create({
       title: String(title).trim(),
-      slug: await uniqueSlug(Anime, req.body.slug || title),
-      altTitles: Array.isArray(altTitles) ? altTitles : [],
+      slug: await uniqueSlug(Anime, title),
       synopsis: synopsis || "",
       genres: normalizedGenres,
       releaseYear: releaseYear ? Number(releaseYear) : undefined,
-      season: season || "",
       status: status || "upcoming",
       type: type || "TV",
       studio: studio || "",
       posterUrl: posterUrl || "",
-      bannerUrl: bannerUrl || "",
-      trailerUrl: trailerUrl || "",
-      rating: clampNumber(rating, 0, 10, 0),
-      featured: Boolean(featured),
+      rating: Math.min(Math.max(Number(rating) || 0, 0), 10),
       totalEpisodes: 0,
     });
 
     res.status(201).json({ anime });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
-// PUT /api/anime/:id (admin)
-router.put(
-  "/:id",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// PUT /api/anime/:id (admin only)
+// Updates an existing anime.
+router.put("/:id", protect, adminOnly, async (req, res, next) => {
+  try {
     const anime = await Anime.findById(req.params.id);
 
     if (!anime) {
@@ -304,17 +214,11 @@ router.put(
 
     const fields = [
       "title",
-      "altTitles",
       "synopsis",
-      "releaseYear",
-      "season",
       "status",
       "type",
       "studio",
       "posterUrl",
-      "bannerUrl",
-      "trailerUrl",
-      "featured",
     ];
 
     for (const field of fields) {
@@ -326,72 +230,79 @@ router.put(
     if (req.body.genres !== undefined) {
       const genres = normalizeGenres(req.body.genres);
       if (genres.length === 0) {
-        return res.status(400).json({ message: "At least one genre is required" });
+        return res
+          .status(400)
+          .json({ message: "At least one genre is required" });
       }
       anime.genres = genres;
     }
 
+    if (req.body.status !== undefined && !STATUSES.includes(req.body.status)) {
+      return res.status(400).json({ message: "Invalid status" });
+    }
+
+    if (req.body.type !== undefined && !TYPES.includes(req.body.type)) {
+      return res.status(400).json({ message: "Invalid type" });
+    }
+
     if (req.body.rating !== undefined) {
-      anime.rating = clampNumber(req.body.rating, 0, 10, anime.rating);
+      const rating = Number(req.body.rating);
+      if (Number.isFinite(rating)) {
+        anime.rating = Math.min(Math.max(rating, 0), 10);
+      }
     }
 
     if (req.body.releaseYear !== undefined) {
-      const parsed = Number(req.body.releaseYear);
-      anime.releaseYear = Number.isInteger(parsed) ? parsed : undefined;
-    }
-
-    if (req.body.slug) {
-      anime.slug = await uniqueSlug(Anime, req.body.slug, anime._id);
+      if (req.body.releaseYear === "" || req.body.releaseYear === null) {
+        anime.releaseYear = undefined;
+      } else {
+        const parsed = Number(req.body.releaseYear);
+        if (!Number.isInteger(parsed) || parsed < 1900 || parsed > 2100) {
+          return res
+            .status(400)
+            .json({ message: "Release year must be between 1900 and 2100" });
+        }
+        anime.releaseYear = parsed;
+      }
     }
 
     await anime.save();
     res.json({ anime });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
-// DELETE /api/anime/:id (admin)
-router.delete(
-  "/:id",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// DELETE /api/anime/:id (admin only)
+// Deletes the anime and everything connected to it.
+router.delete("/:id", protect, adminOnly, async (req, res, next) => {
+  try {
     const anime = await Anime.findByIdAndDelete(req.params.id);
 
     if (!anime) {
       return res.status(404).json({ message: "Anime not found" });
     }
 
-    await Promise.all([
-      Episode.deleteMany({ anime: anime._id }),
-      Comment.deleteMany({ anime: anime._id }),
-      User.updateMany(
-        {},
-        {
-          $pull: {
-            watchlist: anime._id,
-            history: { anime: anime._id },
-          },
-        }
-      ),
-    ]);
+    await Episode.deleteMany({ anime: anime._id });
+    await Comment.deleteMany({ anime: anime._id });
+    await User.updateMany({}, { $pull: { watchlist: anime._id } });
 
     res.json({ message: "Anime deleted successfully" });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
-// POST /api/anime/:animeId/episodes (admin)
-router.post(
-  "/:animeId/episodes",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// POST /api/anime/:animeId/episodes (admin only)
+// Adds one episode to an anime.
+router.post("/:animeId/episodes", protect, adminOnly, async (req, res, next) => {
+  try {
     const anime = await Anime.findById(req.params.animeId);
     if (!anime) {
       return res.status(404).json({ message: "Anime not found" });
     }
 
     const episodeNumber = Number(req.body.episodeNumber);
-    const season = Number(req.body.season) || 1;
     const title = String(req.body.title || "").trim();
 
     if (!Number.isInteger(episodeNumber) || episodeNumber < 1) {
@@ -404,56 +315,34 @@ router.post(
       return res.status(400).json({ message: "Episode title is required" });
     }
 
-    const duplicate = await Episode.exists({
+    const duplicate = await Episode.findOne({
       anime: anime._id,
-      season,
       episodeNumber,
     });
 
     if (duplicate) {
-      return res.status(409).json({
-        message: `Season ${season} episode ${episodeNumber} already exists`,
-      });
+      return res
+        .status(409)
+        .json({ message: `Episode ${episodeNumber} already exists` });
     }
 
     const episode = await Episode.create({
       anime: anime._id,
-      season,
       episodeNumber,
       title,
-      synopsis: req.body.synopsis || "",
       durationMinutes: Math.max(Number(req.body.durationMinutes) || 24, 1),
       videoUrl: req.body.videoUrl || "",
       thumbnailUrl: req.body.thumbnailUrl || "",
       airedAt: req.body.airedAt || undefined,
-      filler: Boolean(req.body.filler),
     });
 
-    const totalEpisodes = await syncEpisodeCount(anime._id);
+    anime.totalEpisodes = await Episode.countDocuments({ anime: anime._id });
+    await anime.save();
 
-    res.status(201).json({ episode, totalEpisodes });
-  })
-);
-
-// GET /api/anime/:animeId/episodes
-router.get(
-  "/:animeId/episodes",
-  asyncHandler(async (req, res) => {
-    const anime = await Anime.findById(req.params.animeId).select(
-      "title slug posterUrl bannerUrl totalEpisodes"
-    );
-
-    if (!anime) {
-      return res.status(404).json({ message: "Anime not found" });
-    }
-
-    const results = await Episode.find({ anime: anime._id }).sort({
-      season: 1,
-      episodeNumber: 1,
-    });
-
-    res.json({ results, anime });
-  })
-);
+    res.status(201).json({ episode });
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;

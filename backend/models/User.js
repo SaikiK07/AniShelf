@@ -1,39 +1,6 @@
 const mongoose = require("mongoose");
 
-const historyEntrySchema = new mongoose.Schema(
-  {
-    anime: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Anime",
-      required: true,
-    },
-    episode: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Episode",
-      required: true,
-    },
-    progress: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    duration: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    completed: {
-      type: Boolean,
-      default: false,
-    },
-    updatedAt: {
-      type: Date,
-      default: Date.now,
-    },
-  },
-  { _id: false }
-);
-
+// A registered user. Role is "user" for normal accounts and "admin" for staff.
 const userSchema = new mongoose.Schema(
   {
     username: {
@@ -66,38 +33,14 @@ const userSchema = new mongoose.Schema(
       enum: ["user", "admin"],
       default: "user",
     },
-    avatarUrl: {
-      type: String,
-      default: "",
-    },
-    bio: {
-      type: String,
-      default: "",
-      maxlength: [300, "Bio cannot be longer than 300 characters"],
-    },
     watchlist: [
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Anime",
       },
     ],
-    history: {
-      type: [historyEntrySchema],
-      default: [],
-    },
   },
-  {
-    timestamps: true,
-    toJSON: {
-      transform(_doc, ret) {
-        delete ret.passwordHash;
-        delete ret.__v;
-        return ret;
-      },
-    },
-  }
+  { timestamps: true, versionKey: false }
 );
-
-userSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("User", userSchema);

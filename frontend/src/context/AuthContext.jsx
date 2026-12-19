@@ -87,8 +87,17 @@ export function AuthProvider({ children }) {
     clearSession();
   }, [clearSession]);
 
-  const updateUser = useCallback((nextUser) => {
-    setUser(nextUser);
+  const updateUsername = useCallback(async (username) => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const { data } = await api.patch("/users/profile", { username });
+
+    if (token === localStorage.getItem(TOKEN_KEY)) {
+      setUser((current) =>
+        current?.id === data.user.id
+          ? { ...current, username: data.user.username }
+          : current
+      );
+    }
   }, []);
 
   const value = useMemo(
@@ -101,9 +110,9 @@ export function AuthProvider({ children }) {
       register,
       logout,
       refreshUser,
-      updateUser,
+      updateUsername,
     }),
-    [user, loading, login, register, logout, refreshUser, updateUser]
+    [user, loading, login, register, logout, refreshUser, updateUsername]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

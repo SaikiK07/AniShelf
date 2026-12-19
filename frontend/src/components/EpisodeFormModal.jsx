@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
 import api, { getErrorMessage } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import Modal from "./Modal";
-
-const SAMPLE_MP4 =
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-const SAMPLE_HLS = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
 
 function dateInput(value) {
   if (!value) return "";
@@ -14,6 +9,15 @@ function dateInput(value) {
   if (Number.isNaN(date.getTime())) return "";
   return date.toISOString().slice(0, 10);
 }
+
+const EMPTY = {
+  episodeNumber: "1",
+  title: "",
+  durationMinutes: "24",
+  videoUrl: "",
+  thumbnailUrl: "",
+  airedAt: "",
+};
 
 export default function EpisodeFormModal({
   open,
@@ -24,17 +28,7 @@ export default function EpisodeFormModal({
   onSaved,
 }) {
   const { addToast } = useToast();
-  const [form, setForm] = useState({
-    season: "1",
-    episodeNumber: String(nextNumber),
-    title: "",
-    synopsis: "",
-    durationMinutes: "24",
-    videoUrl: SAMPLE_MP4,
-    thumbnailUrl: "",
-    airedAt: "",
-    filler: false,
-  });
+  const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -43,28 +37,15 @@ export default function EpisodeFormModal({
 
     if (episode) {
       setForm({
-        season: String(episode.season || 1),
         episodeNumber: String(episode.episodeNumber || 1),
         title: episode.title || "",
-        synopsis: episode.synopsis || "",
         durationMinutes: String(episode.durationMinutes || 24),
         videoUrl: episode.videoUrl || "",
         thumbnailUrl: episode.thumbnailUrl || "",
         airedAt: dateInput(episode.airedAt),
-        filler: Boolean(episode.filler),
       });
     } else {
-      setForm({
-        season: "1",
-        episodeNumber: String(nextNumber),
-        title: "",
-        synopsis: "",
-        durationMinutes: "24",
-        videoUrl: SAMPLE_MP4,
-        thumbnailUrl: "",
-        airedAt: "",
-        filler: false,
-      });
+      setForm({ ...EMPTY, episodeNumber: String(nextNumber) });
     }
 
     setError("");
@@ -84,15 +65,12 @@ export default function EpisodeFormModal({
     }
 
     const payload = {
-      season: Number(form.season) || 1,
       episodeNumber: Number(form.episodeNumber) || 1,
       title: form.title.trim(),
-      synopsis: form.synopsis.trim(),
       durationMinutes: Number(form.durationMinutes) || 24,
       videoUrl: form.videoUrl.trim(),
       thumbnailUrl: form.thumbnailUrl.trim(),
-      airedAt: form.airedAt || null,
-      filler: form.filler,
+      airedAt: form.airedAt || "",
     };
 
     setBusy(true);
@@ -118,11 +96,10 @@ export default function EpisodeFormModal({
       open={open}
       onClose={onClose}
       title={episode ? `Edit episode ${episode.episodeNumber}` : "Add episode"}
-      eyebrow="Episodes"
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
           <button
@@ -131,8 +108,7 @@ export default function EpisodeFormModal({
             className="btn btn--primary"
             disabled={busy}
           >
-            {busy ? <Loader2 size={16} className="spinner" /> : <Save size={16} />}
-            {episode ? "Save changes" : "Add episode"}
+            {busy ? "Saving..." : episode ? "Save changes" : "Add episode"}
           </button>
         </>
       }
@@ -140,17 +116,7 @@ export default function EpisodeFormModal({
       <form id="episode-form" className="form" onSubmit={handleSubmit}>
         {error && <div className="form__error">{error}</div>}
 
-        <div className="form__grid form__grid--3">
-          <label className="field">
-            <span>Season</span>
-            <input
-              type="number"
-              min="1"
-              value={form.season}
-              onChange={(event) => update("season", event.target.value)}
-            />
-          </label>
-
+        <div className="form__grid form__grid--2">
           <label className="field">
             <span>Episode number</span>
             <input
@@ -174,22 +140,12 @@ export default function EpisodeFormModal({
         </div>
 
         <label className="field">
-          <span>Episode title *</span>
+          <span>Episode title</span>
           <input
             value={form.title}
             onChange={(event) => update("title", event.target.value)}
-            placeholder="The Sword That Fell From the Sky"
+            placeholder="Episode title"
             required
-          />
-        </label>
-
-        <label className="field">
-          <span>Synopsis</span>
-          <textarea
-            rows={3}
-            value={form.synopsis}
-            onChange={(event) => update("synopsis", event.target.value)}
-            placeholder="What happens in this episode?"
           />
         </label>
 
@@ -198,26 +154,10 @@ export default function EpisodeFormModal({
           <input
             value={form.videoUrl}
             onChange={(event) => update("videoUrl", event.target.value)}
-            placeholder="https://… .mp4 or .m3u8"
+            placeholder="https://... .mp4 or YouTube link"
           />
-          <small className="field__hint">
-            Supports MP4 and HLS (.m3u8).{" "}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => update("videoUrl", SAMPLE_MP4)}
-            >
-              Use sample MP4
-            </button>{" "}
-            or{" "}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => update("videoUrl", SAMPLE_HLS)}
-            >
-              sample HLS
-            </button>
-            .
+          <small className="muted">
+            Direct video links (.mp4) and YouTube links are supported.
           </small>
         </label>
 
@@ -227,7 +167,7 @@ export default function EpisodeFormModal({
             <input
               value={form.thumbnailUrl}
               onChange={(event) => update("thumbnailUrl", event.target.value)}
-              placeholder="/banners/my-anime.svg"
+              placeholder="https://... (optional)"
             />
           </label>
 
@@ -240,18 +180,6 @@ export default function EpisodeFormModal({
             />
           </label>
         </div>
-
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={form.filler}
-            onChange={(event) => update("filler", event.target.checked)}
-          />
-          <span>
-            <strong>Mark as filler</strong>
-            <small>Filler episodes get a badge in the episode list.</small>
-          </span>
-        </label>
       </form>
     </Modal>
   );

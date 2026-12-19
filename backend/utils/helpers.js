@@ -1,29 +1,7 @@
 const jwt = require("jsonwebtoken");
 
-function asyncHandler(fn) {
-  return function wrapped(req, res, next) {
-    Promise.resolve(fn(req, res, next)).catch(next);
-  };
-}
-
-function slugify(value = "") {
-  return value
-    .toString()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/['"]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 90);
-}
-
-function escapeRegex(value = "") {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function signToken(user) {
+// Creates a login token (JWT) that holds the user's id and role.
+function createToken(user) {
   return jwt.sign(
     { id: user._id.toString(), role: user.role },
     process.env.JWT_SECRET || "anishelf-development-secret",
@@ -31,69 +9,50 @@ function signToken(user) {
   );
 }
 
+// Returns only the safe user fields that the frontend needs.
+// The password hash is never sent to the browser.
 function publicUser(user) {
-  if (!user) return null;
-  const doc = typeof user.toObject === "function" ? user.toObject() : user;
-
   return {
-    id: String(doc._id || doc.id),
-    username: doc.username,
-    email: doc.email,
-    role: doc.role,
-    avatarUrl: doc.avatarUrl || "",
-    bio: doc.bio || "",
-    watchlist: (doc.watchlist || []).map((item) =>
-      typeof item === "object" && item !== null
-        ? String(item._id || item.id || item)
-        : String(item)
-    ),
-    createdAt: doc.createdAt,
+    id: user._id.toString(),
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    watchlist: (user.watchlist || []).map((id) => id.toString()),
+    createdAt: user.createdAt,
   };
 }
 
-function parsePagination(query, defaults = {}) {
-  const page = Math.max(parseInt(query.page, 10) || 1, 1);
-  const maxLimit = defaults.maxLimit || 100;
-  const defaultLimit = defaults.defaultLimit || 20;
-  const limit = Math.min(
-    Math.max(parseInt(query.limit, 10) || defaultLimit, 1),
-    maxLimit
-  );
-
-  return { page, limit, skip: (page - 1) * limit };
+// Turns a title into a URL-friendly slug.
+// Example: "Celestial Blade" -> "celestial-blade"
+function slugify(text) {
+  return String(text)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
-function clampNumber(value, min, max, fallback = 0) {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(Math.max(parsed, min), max);
-}
+// Makes a slug that is not already used by another anime.
+// Adds -2, -3, ... when needed.
+async function uniqueSlug(Model, title, ignoreId) {
+  const base = slugify(title) || "anime";
+  let slug = base;
+  let number = 1;
 
-async function uniqueSlug(Model, base, excludeId = null) {
-  const root = slugify(base) || "untitled";
-  let candidate = root;
-  let counter = 1;
+  while (true) {
+    const query = { slug };
+    if (ignoreId) {
+      query._id = { $ne: ignoreId };
+    }
 
-  while (
-    await Model.exists({
-      slug: candidate,
-      ...(excludeId ? { _id: { $ne: excludeId } } : {}),
-    })
-  ) {
-    counter += 1;
-    candidate = `${root}-${counter}`;
+    const existing = await Model.findOne(query);
+    if (!existing) {
+      return slug;
+    }
+
+    number += 1;
+    slug = `${base}-${number}`;
   }
-
-  return candidate;
 }
 
-module.exports = {
-  asyncHandler,
-  slugify,
-  escapeRegex,
-  signToken,
-  publicUser,
-  parsePagination,
-  clampNumber,
-  uniqueSlug,
-};
+module.exports = { createToken, publicUser, slugify, uniqueSlug };

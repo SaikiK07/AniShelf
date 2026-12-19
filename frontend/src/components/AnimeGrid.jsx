@@ -1,5 +1,5 @@
 import AnimeCard from "./AnimeCard";
-import { EmptyState, ErrorState, SkeletonCard } from "./States";
+import { EmptyState, ErrorState } from "./States";
 
 export default function AnimeGrid({
   anime = [],
@@ -7,18 +7,11 @@ export default function AnimeGrid({
   error = "",
   onRetry,
   emptyTitle = "No anime found",
-  emptyMessage = "Try a different search or clear some filters.",
-  skeletonCount = 12,
+  emptyMessage = "Try a different search or clear the filters.",
   action,
 }) {
   if (loading) {
-    return (
-      <div className="anime-grid" aria-busy="true">
-        {Array.from({ length: skeletonCount }).map((_, index) => (
-          <SkeletonCard key={index} />
-        ))}
-      </div>
-    );
+    return <p className="loading">Loading anime...</p>;
   }
 
   if (error) {
@@ -27,19 +20,14 @@ export default function AnimeGrid({
 
   if (!anime.length) {
     return (
-      <EmptyState
-        title={emptyTitle}
-        message={emptyMessage}
-        action={action}
-        icon="search"
-      />
+      <EmptyState title={emptyTitle} message={emptyMessage} action={action} />
     );
   }
 
   return (
     <div className="anime-grid">
-      {anime.map((item, index) => (
-        <AnimeCard key={item._id} anime={item} index={index} />
+      {anime.map((item) => (
+        <AnimeCard key={item._id} anime={item} />
       ))}
     </div>
   );

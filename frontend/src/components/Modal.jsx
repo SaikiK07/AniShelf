@@ -1,12 +1,10 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
 
 export default function Modal({
   open,
   onClose,
   title,
-  eyebrow,
   children,
   footer,
   size = "md",
@@ -39,17 +37,14 @@ export default function Modal({
         aria-label={title}
       >
         <header className="modal__header">
-          <div>
-            {eyebrow && <span className="modal__eyebrow">{eyebrow}</span>}
-            <h2>{title}</h2>
-          </div>
+          <h2>{title}</h2>
           <button
             type="button"
-            className="icon-btn"
+            className="btn btn--sm"
             onClick={onClose}
             aria-label="Close dialog"
           >
-            <X size={19} />
+            Close
           </button>
         </header>
 

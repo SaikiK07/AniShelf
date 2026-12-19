@@ -1,62 +1,50 @@
 import { Link } from "react-router-dom";
-import { Bookmark, BookmarkCheck, Play, Star } from "lucide-react";
 import Poster from "./Poster";
+import { BookmarkIcon, StarIcon } from "./Icons";
 import useWatchlist from "../hooks/useWatchlist";
+import { statusLabel } from "../utils/format";
 
-export default function AnimeCard({ anime, index = 0 }) {
+export default function AnimeCard({ anime }) {
   const { toggle, isSaved, busyId } = useWatchlist();
   const saved = isSaved(anime._id);
   const busy = busyId === String(anime._id);
+  const genres = (anime.genres || []).slice(0, 2).join(", ");
 
   return (
-    <article className="anime-card" style={{ "--card-index": index }}>
-      <div className="anime-card__poster-wrap">
-        <Link
-          to={`/anime/${anime.slug}`}
-          className="anime-card__poster-link"
-          aria-label={`View ${anime.title}`}
-        >
-          <Poster
-            src={anime.posterUrl}
-            title={anime.title}
-            className="anime-card__poster"
-          />
-        </Link>
-
+    <article className="anime-card">
+      <Link to={`/anime/${anime.slug}`} className="anime-card__poster-link">
+        <Poster
+          src={anime.posterUrl}
+          title={anime.title}
+          className="anime-card__poster"
+        />
         {anime.rating > 0 && (
-          <span className="badge badge--rating anime-card__rating">
-            <Star size={11} fill="currentColor" /> {anime.rating.toFixed(1)}
+          <span className="anime-card__rating">
+            <StarIcon size={12} />
+            {anime.rating.toFixed(1)}
           </span>
         )}
-
-        <button
-          type="button"
-          className={`anime-card__save ${saved ? "is-saved" : ""}`}
-          onClick={() => toggle(anime)}
-          disabled={busy}
-          aria-label={saved ? "Remove from My List" : "Add to My List"}
-          title={saved ? "Remove from My List" : "Add to My List"}
-        >
-          {saved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
-        </button>
-      </div>
+      </Link>
 
       <div className="anime-card__body">
-        <Link to={`/anime/${anime.slug}`} className="anime-card__title">
-          {anime.title}
-        </Link>
-        <div className="anime-card__meta">
-          <span>{anime.releaseYear || "TBA"}</span>
-          <span className="dot" />
-          <span>{anime.type}</span>
-          <span className="dot" />
-          <span>{anime.totalEpisodes || 0} EP</span>
-        </div>
-        <div className="anime-card__genres">
-          {(anime.genres || []).slice(0, 3).map((genre) => (
-            <span key={genre}>{genre}</span>
-          ))}
-        </div>
+        <h3>
+          <Link to={`/anime/${anime.slug}`}>{anime.title}</Link>
+        </h3>
+        <p className="meta">
+          {[anime.releaseYear, anime.type, statusLabel(anime.status)]
+            .filter(Boolean)
+            .join(" - ")}
+        </p>
+        {genres && <p className="anime-card__genres">{genres}</p>}
+        <button
+          type="button"
+          className="btn btn--sm"
+          onClick={() => toggle(anime)}
+          disabled={busy}
+        >
+          <BookmarkIcon size={14} filled={saved} />
+          {saved ? "In your list" : "Add to list"}
+        </button>
       </div>
     </article>
   );

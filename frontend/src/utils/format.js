@@ -1,40 +1,7 @@
-export function formatViews(value = 0) {
-  const number = Number(value) || 0;
-  if (number >= 1_000_000) return `${(number / 1_000_000).toFixed(1)}M`;
-  if (number >= 1_000) return `${(number / 1_000).toFixed(1)}K`;
-  return String(number);
-}
-
-export function formatDuration(seconds = 0) {
-  const total = Math.max(Math.round(Number(seconds) || 0), 0);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(
-      2,
-      "0"
-    )}`;
-  }
-
-  return `${minutes}:${String(secs).padStart(2, "0")}`;
-}
-
-export function formatMinutes(minutes = 0) {
-  const value = Number(minutes) || 0;
-  if (value >= 60) {
-    const hours = Math.floor(value / 60);
-    const rest = value % 60;
-    return rest ? `${hours}h ${rest}m` : `${hours}h`;
-  }
-  return `${value}m`;
-}
-
 export function formatDate(value) {
-  if (!value) return "TBA";
+  if (!value) return "Not set";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "TBA";
+  if (Number.isNaN(date.getTime())) return "Not set";
   return new Intl.DateTimeFormat("en", {
     month: "short",
     day: "numeric",
@@ -72,7 +39,7 @@ export function initials(name = "?") {
 
 export function truncate(text = "", length = 180) {
   const value = String(text);
-  return value.length > length ? `${value.slice(0, length).trim()}…` : value;
+  return value.length > length ? `${value.slice(0, length).trim()}...` : value;
 }
 
 export function statusLabel(status) {
@@ -85,15 +52,7 @@ export function statusLabel(status) {
   );
 }
 
-export function typeLabel(type) {
-  return type || "TV";
-}
-
-export function classNames(...values) {
-  return values.filter(Boolean).join(" ");
-}
-
 export function episodeLabel(episode) {
   if (!episode) return "";
-  return `S${episode.season || 1} E${episode.episodeNumber}`;
+  return `Episode ${episode.episodeNumber}`;
 }

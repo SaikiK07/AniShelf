@@ -18,7 +18,7 @@ export default function useWatchlist() {
   const toggle = useCallback(
     async (anime) => {
       if (!user) {
-        addToast("Sign in to build your watchlist", "info");
+        addToast("Please sign in to use your watchlist", "info");
         navigate("/login");
         return null;
       }
@@ -30,9 +30,9 @@ export default function useWatchlist() {
         await refreshUser();
         addToast(
           data.inWatchlist
-            ? `${anime.title} added to My List`
-            : `${anime.title} removed from My List`,
-          data.inWatchlist ? "success" : "info"
+            ? `${anime.title} added to your watchlist`
+            : `${anime.title} removed from your watchlist`,
+          "success"
         );
         return data.inWatchlist;
       } catch (error) {
@@ -42,7 +42,7 @@ export default function useWatchlist() {
         setBusyId(null);
       }
     },
-    [user, addToast, navigate, refreshUser]
+    [user, refreshUser, addToast, navigate]
   );
 
   return { toggle, isSaved, busyId };

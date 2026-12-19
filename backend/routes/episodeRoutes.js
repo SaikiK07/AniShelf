@@ -1,22 +1,14 @@
 const express = require("express");
 const Episode = require("../models/Episode");
 const Anime = require("../models/Anime");
-const Comment = require("../models/Comment");
-const User = require("../models/User");
 const { protect, adminOnly } = require("../middleware/auth");
-const { asyncHandler } = require("../utils/helpers");
 
 const router = express.Router();
 
-async function syncEpisodeCount(animeId) {
-  const count = await Episode.countDocuments({ anime: animeId });
-  await Anime.findByIdAndUpdate(animeId, { totalEpisodes: count });
-}
-
 // GET /api/episodes/:id
-router.get(
-  "/:id",
-  asyncHandler(async (req, res) => {
+// Returns one episode plus the previous and next episode of the same anime.
+router.get("/:id", async (req, res, next) => {
+  try {
     const episode = await Episode.findById(req.params.id);
 
     if (!episode) {
@@ -28,64 +20,43 @@ router.get(
       return res.status(404).json({ message: "Anime not found" });
     }
 
+    // All episodes of this anime in watch order.
     const ordered = await Episode.find({ anime: anime._id })
-      .sort({ season: 1, episodeNumber: 1 })
-      .select("_id season episodeNumber title thumbnailUrl durationMinutes");
+      .sort({ episodeNumber: 1 })
+      .select("_id episodeNumber title thumbnailUrl durationMinutes");
 
-    const index = ordered.findIndex((item) => item._id.equals(episode._id));
-
-    res.json({
-      episode,
-      anime,
-      prev: index > 0 ? ordered[index - 1] : null,
-      next:
-        index >= 0 && index < ordered.length - 1 ? ordered[index + 1] : null,
-    });
-  })
-);
-
-// POST /api/episodes/:id/view
-router.post(
-  "/:id/view",
-  asyncHandler(async (req, res) => {
-    const episode = await Episode.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { views: 1 } },
-      { new: true }
-    ).select("anime views");
-
-    if (!episode) {
-      return res.status(404).json({ message: "Episode not found" });
+    let index = -1;
+    for (let i = 0; i < ordered.length; i += 1) {
+      if (ordered[i]._id.equals(episode._id)) {
+        index = i;
+        break;
+      }
     }
 
-    await Anime.findByIdAndUpdate(episode.anime, { $inc: { views: 1 } });
+    const prev = index > 0 ? ordered[index - 1] : null;
+    const next =
+      index >= 0 && index < ordered.length - 1 ? ordered[index + 1] : null;
 
-    res.json({ views: episode.views });
-  })
-);
+    res.json({ episode, anime, prev, next });
+  } catch (error) {
+    next(error);
+  }
+});
 
-// PUT /api/episodes/:id (admin)
-router.put(
-  "/:id",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// PUT /api/episodes/:id (admin only)
+// Updates an episode.
+router.put("/:id", protect, adminOnly, async (req, res, next) => {
+  try {
     const episode = await Episode.findById(req.params.id);
 
     if (!episode) {
       return res.status(404).json({ message: "Episode not found" });
     }
 
-    const nextSeason =
-      req.body.season !== undefined ? Number(req.body.season) : episode.season;
     const nextNumber =
       req.body.episodeNumber !== undefined
         ? Number(req.body.episodeNumber)
         : episode.episodeNumber;
-
-    if (!Number.isInteger(nextSeason) || nextSeason < 1) {
-      return res.status(400).json({ message: "Season must be 1 or higher" });
-    }
 
     if (!Number.isInteger(nextNumber) || nextNumber < 1) {
       return res
@@ -93,26 +64,20 @@ router.put(
         .json({ message: "Episode number must be a whole number above 0" });
     }
 
-    const duplicate = await Episode.exists({
+    // Check that no other episode of this anime uses the same number.
+    const duplicate = await Episode.findOne({
       _id: { $ne: episode._id },
       anime: episode.anime,
-      season: nextSeason,
       episodeNumber: nextNumber,
     });
 
     if (duplicate) {
-      return res.status(409).json({
-        message: `Season ${nextSeason} episode ${nextNumber} already exists`,
-      });
+      return res
+        .status(409)
+        .json({ message: `Episode ${nextNumber} already exists` });
     }
 
-    const fields = [
-      "title",
-      "synopsis",
-      "videoUrl",
-      "thumbnailUrl",
-      "filler",
-    ];
+    const fields = ["title", "videoUrl", "thumbnailUrl"];
 
     for (const field of fields) {
       if (req.body[field] !== undefined) {
@@ -131,37 +96,32 @@ router.put(
       episode.airedAt = req.body.airedAt || undefined;
     }
 
-    episode.season = nextSeason;
     episode.episodeNumber = nextNumber;
 
     await episode.save();
     res.json({ episode });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
-// DELETE /api/episodes/:id (admin)
-router.delete(
-  "/:id",
-  protect,
-  adminOnly,
-  asyncHandler(async (req, res) => {
+// DELETE /api/episodes/:id (admin only)
+// Deletes an episode and updates the anime's episode count.
+router.delete("/:id", protect, adminOnly, async (req, res, next) => {
+  try {
     const episode = await Episode.findByIdAndDelete(req.params.id);
 
     if (!episode) {
       return res.status(404).json({ message: "Episode not found" });
     }
 
-    await Promise.all([
-      syncEpisodeCount(episode.anime),
-      Comment.deleteMany({ episode: episode._id }),
-      User.updateMany(
-        {},
-        { $pull: { history: { episode: episode._id } } }
-      ),
-    ]);
+    const count = await Episode.countDocuments({ anime: episode.anime });
+    await Anime.findByIdAndUpdate(episode.anime, { totalEpisodes: count });
 
     res.json({ message: "Episode deleted successfully" });
-  })
-);
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;

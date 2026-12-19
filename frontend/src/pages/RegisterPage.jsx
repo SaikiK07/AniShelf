@@ -1,23 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  AtSign,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  Sparkles,
-  User,
-  UserPlus,
-} from "lucide-react";
 import AuthShell from "../components/AuthShell";
-import { Spinner } from "../components/States";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import useDocumentTitle from "../hooks/useDocumentTitle";
 import { getErrorMessage } from "../api/client";
 
 export default function RegisterPage() {
-  useDocumentTitle("Create account");
+  useDocumentTitle("Register");
   const { register } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
@@ -30,7 +20,6 @@ export default function RegisterPage() {
     password: "",
     confirm: "",
   });
-  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -64,7 +53,7 @@ export default function RegisterPage() {
         email: form.email.trim(),
         password: form.password,
       });
-      addToast("Account created — welcome to AniShelf!", "success");
+      addToast("Account created", "success");
       navigate(redirect, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err));
@@ -75,102 +64,73 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create your shelf"
-      subtitle="Save anime, track progress and join the community. It takes less than a minute."
+      title="Register"
+      subtitle="Create an account to save anime and write comments."
       footer={
         <p>
           Already have an account? <Link to="/login">Sign in</Link>
         </p>
       }
     >
-      <form className="auth-form" onSubmit={handleSubmit}>
+      <form className="form" onSubmit={handleSubmit}>
         {error && <div className="form__error">{error}</div>}
 
-        <label className="field field--icon">
+        <label className="field">
           <span>Username</span>
-          <div className="field__control">
-            <User size={17} />
-            <input
-              value={form.username}
-              onChange={(event) => update("username", event.target.value)}
-              placeholder="sakura_dev"
-              autoComplete="username"
-              minLength={3}
-              maxLength={24}
-              required
-            />
-          </div>
+          <input
+            value={form.username}
+            onChange={(event) => update("username", event.target.value)}
+            autoComplete="username"
+            minLength={3}
+            maxLength={24}
+            required
+          />
         </label>
 
-        <label className="field field--icon">
+        <label className="field">
           <span>Email</span>
-          <div className="field__control">
-            <AtSign size={17} />
-            <input
-              type="email"
-              value={form.email}
-              onChange={(event) => update("email", event.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              required
-            />
-          </div>
+          <input
+            type="email"
+            value={form.email}
+            onChange={(event) => update("email", event.target.value)}
+            autoComplete="email"
+            required
+          />
         </label>
 
         <div className="form__grid form__grid--2">
-          <label className="field field--icon">
+          <label className="field">
             <span>Password</span>
-            <div className="field__control">
-              <LockKeyhole size={17} />
-              <input
-                type={showPassword ? "text" : "password"}
-                value={form.password}
-                onChange={(event) => update("password", event.target.value)}
-                placeholder="6+ characters"
-                autoComplete="new-password"
-                minLength={6}
-                required
-              />
-              <button
-                type="button"
-                className="field__eye"
-                onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
+            <input
+              type="password"
+              value={form.password}
+              onChange={(event) => update("password", event.target.value)}
+              autoComplete="new-password"
+              minLength={6}
+              required
+            />
           </label>
 
           <label className="field">
             <span>Confirm password</span>
-            <div className="field__control">
-              <input
-                type={showPassword ? "text" : "password"}
-                value={form.confirm}
-                onChange={(event) => update("confirm", event.target.value)}
-                placeholder="Repeat password"
-                autoComplete="new-password"
-                required
-              />
-            </div>
+            <input
+              type="password"
+              value={form.confirm}
+              onChange={(event) => update("confirm", event.target.value)}
+              autoComplete="new-password"
+              required
+            />
           </label>
         </div>
 
         <button
           type="submit"
-          className="btn btn--primary btn--lg btn--block"
+          className="btn btn--primary btn--block"
           disabled={busy}
         >
-          {busy ? <Spinner size={17} /> : <UserPlus size={17} />}
-          Create account
+          {busy ? "Creating account..." : "Create account"}
         </button>
       </form>
-
-      <div className="auth-perks">
-        <Sparkles size={16} />
-        <span>Free forever. No credit card. Demo data included.</span>
-      </div>
     </AuthShell>
   );
 }
