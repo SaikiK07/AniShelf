@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+const WATCH_STATUSES = ["plan-to-watch", "watching", "completed", "dropped"];
+
 // A registered user. Role is "user" for normal accounts and "admin" for staff.
 const userSchema = new mongoose.Schema(
   {
@@ -39,8 +41,13 @@ const userSchema = new mongoose.Schema(
         ref: "Anime",
       },
     ],
+    watchStatuses: {
+      type: Map,
+      of: { type: String, enum: WATCH_STATUSES },
+    },
   },
   { timestamps: true, versionKey: false }
 );
 
 module.exports = mongoose.model("User", userSchema);
+module.exports.WATCH_STATUSES = WATCH_STATUSES;

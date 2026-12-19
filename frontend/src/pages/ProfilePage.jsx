@@ -9,6 +9,13 @@ import useDocumentTitle from "../hooks/useDocumentTitle";
 import useFetch from "../hooks/useFetch";
 import { formatDate, initials, statusLabel } from "../utils/format";
 
+const WATCH_STATUSES = [
+  ["plan-to-watch", "Plan to watch"],
+  ["watching", "Watching"],
+  ["completed", "Completed"],
+  ["dropped", "Dropped"],
+];
+
 export default function ProfilePage() {
   useDocumentTitle("My profile");
   const { user, logout, refreshUser, updateUsername } = useAuth();
@@ -18,6 +25,7 @@ export default function ProfilePage() {
   const [username, setUsername] = useState(null);
   const [saving, setSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [updatingWatchlist, setUpdatingWatchlist] = useState(false);
 
   async function saveProfile(event) {
     event.preventDefault();
@@ -36,13 +44,38 @@ export default function ProfilePage() {
   }
 
   async function removeFromWatchlist(anime) {
+    setUpdatingWatchlist(true);
     try {
-      await api.post(`/users/watchlist/${anime._id}`);
-      addToast(`${anime.title} removed from your watchlist`, "info");
+      const { data } = await api.post(`/users/watchlist/${anime._id}`);
+      if (!data.inWatchlist) {
+        addToast(`${anime.title} removed from your watchlist`, "info");
+      }
       watchlist.refetch();
       await refreshUser();
     } catch (error) {
       addToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingWatchlist(false);
+    }
+  }
+
+  async function updateWatchStatus(anime, watchStatus) {
+    setUpdatingWatchlist(true);
+    try {
+      const { data } = await api.patch(`/users/watchlist/${anime._id}`, {
+        watchStatus,
+      });
+      watchlist.setData((current) => ({
+        ...current,
+        results: current.results.map((item) =>
+          item._id === anime._id ? { ...item, watchStatus: data.watchStatus } : item
+        ),
+      }));
+      addToast("Watch status updated", "success");
+    } catch (error) {
+      addToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingWatchlist(false);
     }
   }
 
@@ -200,10 +233,24 @@ export default function ProfilePage() {
                         .filter(Boolean)
                         .join(" - ")}
                     </p>
+                    <label className="field">
+                      <span>Watch status</span>
+                      <select
+                        aria-label={`Watch status for ${anime.title}`}
+                        value={anime.watchStatus ?? "plan-to-watch"}
+                        onChange={(event) => updateWatchStatus(anime, event.target.value)}
+                        disabled={updatingWatchlist}
+                      >
+                        {WATCH_STATUSES.map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                    </label>
                     <button
                       type="button"
                       className="btn btn--sm"
                       onClick={() => removeFromWatchlist(anime)}
+                      disabled={updatingWatchlist}
                     >
                       Remove from list
                     </button>

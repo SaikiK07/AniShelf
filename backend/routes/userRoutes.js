@@ -40,9 +40,43 @@ router.get("/watchlist", async (req, res, next) => {
     });
 
     // filter(Boolean) removes anime that were deleted.
-    const results = user.watchlist.filter(Boolean);
+    const results = user.watchlist.filter(Boolean).map((anime) => ({
+      ...anime.toObject(),
+      watchStatus: user.watchStatuses?.get(String(anime._id)) ?? "plan-to-watch",
+    }));
 
     res.json({ results });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/users/watchlist/:animeId
+router.patch("/watchlist/:animeId", async (req, res, next) => {
+  try {
+    const { animeId } = req.params;
+    const watchStatus = req.body?.watchStatus;
+
+    if (!mongoose.isValidObjectId(animeId)) {
+      return res.status(400).json({ message: "Invalid anime ID" });
+    }
+
+    if (!User.WATCH_STATUSES.includes(watchStatus)) {
+      return res.status(400).json({ message: "Invalid watch status" });
+    }
+
+    const id = new mongoose.Types.ObjectId(animeId);
+    const result = await User.updateOne(
+      { _id: req.user._id, watchlist: id },
+      { $set: { [`watchStatuses.${id}`]: watchStatus } },
+      { runValidators: true }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({ message: "Anime is not in your watchlist" });
+    }
+
+    res.json({ watchStatus });
   } catch (error) {
     next(error);
   }
@@ -61,29 +95,26 @@ router.post("/watchlist/:animeId", async (req, res, next) => {
       return res.status(404).json({ message: "Anime not found" });
     }
 
-    const user = await User.findById(req.user._id);
+    const removed = await User.findOneAndUpdate(
+      { _id: req.user._id, watchlist: anime._id },
+      {
+        $pull: { watchlist: anime._id },
+        $unset: { [`watchStatuses.${anime._id}`]: 1 },
+      },
+      { returnDocument: "after" }
+    );
+    const user = removed || await User.findByIdAndUpdate(
+      req.user._id,
+      { $addToSet: { watchlist: anime._id } },
+      { returnDocument: "after" }
+    );
 
-    let index = -1;
-    for (let i = 0; i < user.watchlist.length; i += 1) {
-      if (user.watchlist[i].equals(anime._id)) {
-        index = i;
-        break;
-      }
+    if (!user) {
+      return res.status(404).json({ message: "Account not found" });
     }
-
-    let inWatchlist;
-    if (index >= 0) {
-      user.watchlist.splice(index, 1);
-      inWatchlist = false;
-    } else {
-      user.watchlist.push(anime._id);
-      inWatchlist = true;
-    }
-
-    await user.save();
 
     res.json({
-      inWatchlist,
+      inWatchlist: !removed,
       watchlist: user.watchlist.map(String),
     });
   } catch (error) {

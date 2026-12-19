@@ -24,7 +24,10 @@ async function clearCatalog() {
     const episodes = await Episode.deleteMany({});
     const comments = await Comment.deleteMany({});
 
-    await User.updateMany({}, { $set: { watchlist: [] }, $unset: { history: 1 } });
+    await User.updateMany(
+      {},
+      { $set: { watchlist: [] }, $unset: { history: 1, watchStatuses: 1 } }
+    );
 
     console.log(
       `Deleted ${anime.deletedCount} anime, ${episodes.deletedCount} episodes and ${comments.deletedCount} comments.`

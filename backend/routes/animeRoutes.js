@@ -285,7 +285,13 @@ router.delete("/:id", protect, adminOnly, async (req, res, next) => {
 
     await Episode.deleteMany({ anime: anime._id });
     await Comment.deleteMany({ anime: anime._id });
-    await User.updateMany({}, { $pull: { watchlist: anime._id } });
+    await User.updateMany(
+      { watchlist: anime._id },
+      {
+        $pull: { watchlist: anime._id },
+        $unset: { [`watchStatuses.${anime._id}`]: 1 },
+      }
+    );
 
     res.json({ message: "Anime deleted successfully" });
   } catch (error) {
